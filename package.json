@@ -3,6 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "description": "A shared memory that Claude, ChatGPT and other assistants read and write over MCP, so each one can catch itself up.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SomebodyIsEscipT2/baton.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "claude",
+    "chatgpt",
+    "cloudflare-workers",
+    "d1",
+    "memory"
+  ],
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

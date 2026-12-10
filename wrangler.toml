@@ -10,5 +10,6 @@ enabled = true
 binding = "DB"
 database_name = "baton"
 database_id = "e50a14bc-e0aa-4703-861a-0fe12a6d42bd"
+# Deploying your own copy? Replace database_id with the one `npx wrangler d1 create baton` prints.
 
 # SECRET (the private part of your URLs) is set with `wrangler secret put SECRET`, never written here.

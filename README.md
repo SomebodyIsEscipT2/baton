@@ -1,70 +1,131 @@
 # Baton
 
-A shared memory for your AI assistants. Claude and ChatGPT connect to it, read where you left off,
-and save what got done or decided. The next assistant catches itself up, so you stop re-explaining.
+**One shared memory for all your AI assistants.** Claude and ChatGPT connect to Baton over MCP. They read where you
+left off and save what got done or decided, so the next assistant catches itself up and you stop re-explaining your
+project every time you switch.
 
-- **Server:** a Cloudflare Worker (free plan) with a D1 database. Your data stays in your own Cloudflare account.
-- **Protocol:** MCP over Streamable HTTP at `/<secret>/mcp`.
-- **Your page:** `/<secret>/` to read, edit, tick off and delete anything, and to copy a catch-up for assistants
-  that can't connect (Grok, Gemini, anything else).
-- **Your private URLs** are in `connector-url.txt` (not committed). Anyone with them can read and change your
-  memory, so don't share them.
+- **Runs in your own Cloudflare account.** One Worker and one D1 database, both on the free plan. Your memory never
+  goes through anyone else's server.
+- **No runtime dependencies.** The MCP server is about 190 lines of hand-written TypeScript (`src/mcp.ts`).
+- **Comes with a page you can use.** Read, edit, tick off or delete anything at `/<secret>/`. You can also copy a
+  plain-text catch-up to paste into assistants that can't connect yet (Grok, Gemini, others).
+- **Saves summaries, not chats.** Entries are one or two sentences, so loading them into every conversation stays
+  cheap.
 
-## What the assistants can do
+## How it works
+
+```
+Claude ──┐                           ┌── projects (living brief per project)
+ChatGPT ─┼── MCP over HTTP ── Worker ┤
+You ─────┘   /<secret>/mcp     (D1)  └── entries  (progress · decision · todo · question · note)
+```
+
+Assistants get five tools:
 
 | Tool | What it does |
 | --- | --- |
-| `catch_up` | Brief, open to-dos, decisions and recent updates for a project. Lists every project when none is given. |
-| `save_update` | Save one short entry: `progress`, `decision`, `todo`, `question` or `note`. |
-| `update_brief` | Rewrite a project's living summary (what it is, goal, where it stands, next step). |
-| `search_memory` | Find entries by words. |
-| `mark_done` | Tick off a to-do or question. |
+| `catch_up` | A project's brief, open to-dos, decisions and recent updates. With no project, it lists every project. |
+| `save_update` | Saves one short entry: `progress`, `decision`, `todo`, `question` or `note`. |
+| `update_brief` | Rewrites a project's living summary (what it is, the goal, where it stands, the next step). |
+| `search_memory` | Finds entries by keyword. |
+| `mark_done` | Ticks off a to-do or question. |
 
-The server also tells each assistant how to use it (check first, save summaries, never save secrets).
+The server also sends each assistant instructions on how to use these tools: check before asking, save summaries,
+never save secrets.
 
-## Connect Claude (claude.ai, Desktop and the phone app)
+## Deploy your own
+
+You need Node 18+ and a free Cloudflare account.
+
+```sh
+git clone https://github.com/SomebodyIsEscipT2/baton.git
+cd baton
+npm install
+npx wrangler login
+
+# 1. Create your database, then paste the database_id it prints into wrangler.toml
+npx wrangler d1 create baton
+npm run db:remote
+
+# 2. Set your secret: a long random string (24+ characters) that becomes part of your private URLs
+node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
+npx wrangler secret put SECRET
+
+# 3. Ship it
+npm run deploy
+```
+
+Your URLs are then:
+
+- **Connector (for assistants):** `https://baton.<your-subdomain>.workers.dev/<SECRET>/mcp`
+- **Your page:** `https://baton.<your-subdomain>.workers.dev/<SECRET>/`
+
+> **Treat these URLs like a password.** Anyone who has one can read and change your memory. Keep them out of
+> screenshots, repos and shared chats.
+
+## Connect your assistants
+
+### Claude (claude.ai, Desktop and mobile)
 
 1. Settings → **Connectors** → **Add custom connector**.
-2. Name: `Baton`. URL: the connector URL from `connector-url.txt`. Add.
-3. In a chat, make sure Baton is on in the tools menu.
+2. Name: `Baton`. URL: your connector URL.
+3. In a chat, turn Baton on in the tools menu.
 
 Claude Code: `claude mcp add --transport http baton <connector URL>`
 
-## Connect ChatGPT
+### ChatGPT
 
 1. Settings → **Apps & Connectors** → **Advanced settings** → turn on **Developer mode**.
-2. Back in Apps & Connectors, choose **Create** (it may say "Add custom connector").
-3. Name: `Baton`. MCP server URL: the connector URL. Authentication: **No authentication** (the secret is in the URL).
-   Confirm and create.
-4. In a chat, open the **+** menu → Developer mode → turn on Baton. ChatGPT will ask you before each save. That's
-   ChatGPT's own safety check, so just approve it.
+2. Choose **Create** (it may say "Add custom connector").
+3. Name: `Baton`. MCP server URL: your connector URL. Authentication: **No authentication** (the secret is in the
+   URL).
+4. In a chat: **+** → Developer mode → turn Baton on. ChatGPT asks before each write. That prompt is ChatGPT's own
+   check, so just approve it.
 
-Menu names move around between app versions. If a step looks different, look for "Connectors", "Apps" or "Developer mode".
+Menu names change between app versions. If a step looks different, look for "Connectors", "Apps" or "Developer
+mode".
 
-## Make them use it without being asked
+### Make them use it without being asked
 
-Paste this into Claude (Settings → Profile → personal preferences) and ChatGPT (Personalization → Custom instructions):
+Add this to your Claude preferences and your ChatGPT custom instructions:
 
 > I use Baton, my shared memory across AI assistants. When I talk about ongoing work, call Baton's catch_up
 > first instead of asking me for background. When we finish, decide or plan something, save it with
 > save_update (source: your name). Keep each project's brief current with update_brief.
 
-## Working on Baton
+## Develop locally
 
-```
-npm install
-npm run db:local        # local database
-npm run dev             # http://127.0.0.1:8787/<SECRET from .dev.vars>/
-npm run check           # typecheck
-npm run deploy
-npx wrangler secret put SECRET   # change the secret (then update both connectors)
+```sh
+cp .dev.vars.example .dev.vars   # then set SECRET
+npm run db:local
+npm run dev                      # http://127.0.0.1:8787/<SECRET>/
+npm run check                    # typecheck
 ```
 
-No dependencies at run time: the MCP server is written by hand in `src/mcp.ts`, the database code is in `src/store.ts`,
-and the page is in `src/page.ts`.
+| File | What's in it |
+| --- | --- |
+| `src/index.ts` | Routing and the secret check (constant-time compare) |
+| `src/mcp.ts` | The MCP server: JSON-RPC over Streamable HTTP, JSON responses, no sessions |
+| `src/store.ts` | All database access, plus the plain-text views assistants read |
+| `src/page.ts` | The web page (plain HTML, CSS and JS, no build step) |
+| `schema.sql` | Two tables: `projects` and `entries` |
 
-## Why it's built this way
+## Design decisions
 
-- **The secret is in the URL**, not a login, because claude.ai and ChatGPT custom connectors can't send custom
-  headers. OAuth would be the upgrade if you ever want a real sign-in.
-- **It saves short summaries, not chats**, so it stays small, readable and cheap to load into every conversation.
+- **The secret goes in the URL, not a login.** Custom connectors in claude.ai and ChatGPT can't send custom headers,
+  so a path secret is the simplest thing that works everywhere. Wrong secrets get a plain 404. OAuth is the upgrade
+  path if you want real sign-in.
+- **Summaries, not transcripts.** Entries are capped at 4,000 characters and briefs at 8,000, which keeps memory
+  readable for you and small for the model.
+- **Decisions are their own kind.** `catch_up` lists decisions in their own section and tells the assistant to
+  follow them, so a choice made in one assistant holds in the others.
+
+## Security
+
+Baton is single-user and built for personal use. Your secret URL is the only thing protecting your data, so if it
+leaks, rotate it with `npx wrangler secret put SECRET` and update your connectors. If you find a vulnerability,
+please open a private security advisory on GitHub instead of a public issue.
+
+## License
+
+[MIT](LICENSE)
