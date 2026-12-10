@@ -1,0 +1,23 @@
+{
+  "name": "baton",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A shared memory that Claude, ChatGPT and other assistants read and write over MCP, so each one can catch itself up.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:local": "wrangler d1 execute baton --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute baton --remote --file=schema.sql",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^5.6.0",
+    "wrangler": "^4.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261207.1": true
+  }
+}
