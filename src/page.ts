@@ -99,7 +99,7 @@ export const PAGE = String.raw`<!DOCTYPE html>
 <script>
 (function () {
   var KINDS = ["progress", "decision", "todo", "question", "note"];
-  var state = { projects: [], current: null, data: null, filter: "all", kind: "progress", editing: false, draft: "" };
+  var state = { projects: [], current: null, data: null, filter: "all", kind: "progress", editing: false, draft: "", briefDraft: "" };
   var $ = function (id) { return document.getElementById(id); };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -132,7 +132,7 @@ export const PAGE = String.raw`<!DOCTYPE html>
     return api("projects").then(function (list) {
       state.projects = list;
       if (!state.current || !list.some(function (p) { return p.slug === state.current; })) {
-        var fromHash = decodeURIComponent(location.hash.slice(1));
+        var fromHash = location.hash.slice(1);
         state.current = list.some(function (p) { return p.slug === fromHash; }) ? fromHash : (list[0] && list[0].slug) || null;
       }
       renderSidebar();
@@ -141,7 +141,11 @@ export const PAGE = String.raw`<!DOCTYPE html>
   function loadProject() {
     if (!state.current) { state.data = null; renderMain(); return Promise.resolve(); }
     history.replaceState(null, "", "#" + encodeURIComponent(state.current));
-    return api("project?slug=" + encodeURIComponent(state.current)).then(function (d) { state.data = d; renderMain(); });
+    var slug = state.current;
+    return api("project?slug=" + encodeURIComponent(slug)).then(function (d) {
+      if (slug !== state.current) return; // you moved on while this was loading
+      state.data = d; renderMain();
+    });
   }
   function refresh() { return loadProjects().then(loadProject); }
 
@@ -185,7 +189,7 @@ export const PAGE = String.raw`<!DOCTYPE html>
     });
     var open = all.filter(function (e) { return (e.kind === "todo" || e.kind === "question") && !e.done; }).length;
     var briefBlock = state.editing
-      ? '<textarea id="briefText" rows="8">' + esc(p.brief) + '</textarea><div class="row" style="margin-top:10px"><button class="btn ghost" id="briefCancel">Cancel</button><button class="btn primary" id="briefSave">Save brief</button></div>'
+      ? '<textarea id="briefText" rows="8">' + esc(state.briefDraft) + '</textarea><div class="row" style="margin-top:10px"><button class="btn ghost" id="briefCancel">Cancel</button><button class="btn primary" id="briefSave">Save brief</button></div>'
       : '<div class="brief' + (p.brief ? "" : " empty") + '">' + (p.brief ? esc(p.brief) : "No brief yet. Ask an assistant to write one, or write it yourself.") + "</div>";
 
     m.innerHTML =
@@ -201,7 +205,7 @@ export const PAGE = String.raw`<!DOCTYPE html>
   function newProject() {
     var name = prompt("Project name (for example: courier, school, music)");
     if (!name) return;
-    api("brief", { project: name, brief: "" }).then(function (p) { state.current = p.slug; refresh(); });
+    api("project", { project: name }).then(function (p) { state.current = p.slug; state.editing = false; refresh(); });
   }
 
   document.addEventListener("click", function (ev) {
@@ -213,7 +217,7 @@ export const PAGE = String.raw`<!DOCTYPE html>
     else if (t.dataset.done) { api("done", { id: +t.dataset.done, done: t.checked }).then(refresh); }
     else if (t.dataset.del) { if (confirm("Delete this entry? This cannot be undone.")) api("delete", { id: +t.dataset.del }).then(refresh); }
     else if (t.id === "newp" || t.id === "newp2" || t.id === "newp3") newProject();
-    else if (t.id === "briefEdit") { state.editing = true; renderMain(); $("briefText").focus(); }
+    else if (t.id === "briefEdit") { state.editing = true; state.briefDraft = state.data.project.brief; renderMain(); $("briefText").focus(); }
     else if (t.id === "briefCancel") { state.editing = false; renderMain(); }
     else if (t.id === "briefSave") { api("brief", { project: state.current, brief: $("briefText").value }).then(function () { state.editing = false; toast("Brief saved"); refresh(); }); }
     else if (t.id === "add") {
@@ -234,8 +238,11 @@ export const PAGE = String.raw`<!DOCTYPE html>
   document.addEventListener("keydown", function (ev) {
     if (ev.target.id === "newText" && ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) $("add").click();
   });
-  document.addEventListener("input", function (ev) { if (ev.target.id === "newText") state.draft = ev.target.value; });
-  $("psel").addEventListener("change", function (ev) { state.current = ev.target.value; loadProject(); });
+  document.addEventListener("input", function (ev) { 
+    if (ev.target.id === "newText") state.draft = ev.target.value;
+    if (ev.target.id === "briefText") state.briefDraft = ev.target.value;
+  });
+  $("psel").addEventListener("change", function (ev) { state.current = ev.target.value; state.editing = false; loadProject(); });
   window.addEventListener("focus", function () { if (!state.editing) refresh(); });
 
   refresh();

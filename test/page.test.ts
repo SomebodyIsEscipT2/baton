@@ -49,3 +49,10 @@ it("answers mistakes with a 400 and a message, unknown paths with 404", async ()
 it.each(["null", "[]", "5", "{bad"])("answers a body of %s with a 400, not a crash", async (body) => {
   for (const path of ["entry", "brief", "done", "delete", "delete-project"]) expect((await post(`api/${path}`, body)).status, path).toBe(400);
 });
+
+it("creates a project without touching one that already exists", async () => {
+  expect(await (await post("api/project", { project: "New One" })).json()).toMatchObject({ slug: "new-one", brief: "", brief_by: null });
+  await post("api/brief", { project: "new-one", brief: "Precious" });
+  expect(await (await post("api/project", { project: "New one" })).json()).toMatchObject({ slug: "new-one", brief: "Precious", brief_by: "me" });
+  expect((await post("api/project", {})).status).toBe(400);
+});

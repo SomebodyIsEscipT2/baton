@@ -36,6 +36,8 @@ async function handleApi(path: string, request: Request, store: Store): Promise<
     }
     case "GET catchup":
       return Response.json({ text: await catchUpText(store, slugify(url.searchParams.get("slug") ?? "")) });
+    case "POST project":
+      return Response.json(await store.createProject(body.project));
     case "POST brief":
       return Response.json(await store.setBrief(body.project, body.brief, "me"));
     case "POST entry":

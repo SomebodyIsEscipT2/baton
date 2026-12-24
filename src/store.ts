@@ -146,6 +146,16 @@ export class Store {
     return row!;
   }
 
+  /** Starts a project, or returns the one that already has this name, unchanged. */
+  async createProject(project: unknown): Promise<Project> {
+    const slug = slugify(project);
+    await this.db
+      .prepare(`INSERT INTO projects (slug, brief, created_at, updated_at) VALUES (?1, '', ?2, ?2) ON CONFLICT(slug) DO NOTHING`)
+      .bind(slug, Date.now())
+      .run();
+    return (await this.getProject(slug))!;
+  }
+
   async setBrief(project: unknown, brief: unknown, source: unknown): Promise<Project> {
     const slug = slugify(project);
     // An empty brief clears it on purpose. A missing one is a mistake and must not erase what is there.

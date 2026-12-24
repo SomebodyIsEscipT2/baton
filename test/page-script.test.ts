@@ -57,3 +57,42 @@ it("shows stored text as text, never as HTML", async () => {
     expect(page.html(id)).not.toContain("<img");
   }
 });
+
+it("'New project' never sends a brief, which would erase an existing project's", async () => {
+  const page = open((path, body) => (path === "projects" ? [project("trip")] : body ? project("trip") : { project: project("trip"), entries: [] }));
+  await page.settle();
+  page.prompt = "Trip";
+  await page.click({ id: "newp" });
+  expect(page.calls.filter((c) => c.body)).toEqual([{ path: "project", body: { project: "Trip" } }]);
+});
+
+it("keeps a half-written brief when something else redraws the page", async () => {
+  const page = open((path) => (path === "projects" ? [project("trip")] : { project: project("trip", "old"), entries: [] }));
+  await page.settle();
+  await page.click({ id: "briefEdit" });
+  await page.type("briefText", "half-written");
+  await page.click({ dataset: { kind: "todo" } });
+  expect(page.html("main")).toContain(">half-written</textarea>");
+});
+
+it("ignores a slow answer for a project you already left", async () => {
+  let answerSlow = (_: any) => {};
+  const page = open((path) => {
+    if (path === "projects") return [project("fast"), project("slow")];
+    const slug = path.split("=")[1];
+    const data = { project: project(slug, `brief of ${slug}`), entries: [] };
+    return slug === "slow" ? new Promise((r) => (answerSlow = () => r(data))) : data;
+  });
+  await page.settle();
+  await page.click({ dataset: { slug: "slow" } });
+  await page.click({ dataset: { slug: "fast" } });
+  answerSlow(null);
+  await page.settle();
+  expect(page.html("main")).toContain("brief of fast");
+});
+
+it("opens even when the address ends in a broken #%", async () => {
+  const page = open((path) => (path === "projects" ? [project("trip")] : { project: project("trip"), entries: [] }), "#%");
+  await page.settle();
+  expect(page.html("main")).toContain("<h1>trip</h1>");
+});

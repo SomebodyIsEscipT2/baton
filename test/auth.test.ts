@@ -12,6 +12,7 @@ const ROUTES: [string, string][] = [
   ["GET", "api/project?slug=private"],
   ["GET", "api/catchup?slug=private"],
   ["POST", "api/brief"],
+  ["POST", "api/project"],
   ["POST", "api/entry"],
   ["POST", "api/done"],
   ["POST", "api/delete"],
