@@ -6,6 +6,11 @@ workers_dev = true
 [observability]
 enabled = true
 
+# Your secret is part of every URL, and invocation logs store each request's URL. Errors are still logged.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
 [[d1_databases]]
 binding = "DB"
 database_name = "baton"

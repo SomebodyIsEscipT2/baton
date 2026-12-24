@@ -6,7 +6,7 @@ project every time you switch.
 
 - **Runs in your own Cloudflare account.** One Worker and one D1 database, both on the free plan. Your memory never
   goes through anyone else's server.
-- **No runtime dependencies.** The MCP server is about 190 lines of hand-written TypeScript (`src/mcp.ts`).
+- **No runtime dependencies.** The MCP server is about 200 lines of hand-written TypeScript (`src/mcp.ts`).
 - **Comes with a page you can use.** Read, edit, tick off or delete anything at `/<secret>/`. You can also copy a
   plain-text catch-up to paste into assistants that can't connect yet (Grok, Gemini, others).
 - **Saves summaries, not chats.** Entries are one or two sentences, so loading them into every conversation stays
@@ -35,7 +35,7 @@ never save secrets.
 
 ## Deploy your own
 
-You need Node 18+ and a free Cloudflare account.
+You need Node 22.19+ and a free Cloudflare account.
 
 ```sh
 git clone https://github.com/SomebodyIsEscipT2/baton.git
@@ -102,6 +102,15 @@ npm run dev                      # http://127.0.0.1:8787/<SECRET>/
 npm run check                    # typecheck
 ```
 
+### Run the tests
+
+```sh
+npm test
+```
+
+The tests run the real Worker in Cloudflare's local runtime against a throwaway D1 database. They need no Cloudflare
+account and never touch your deployed copy or your `npm run dev` data.
+
 | File | What's in it |
 | --- | --- |
 | `src/index.ts` | Routing and the secret check (constant-time compare) |
@@ -109,6 +118,7 @@ npm run check                    # typecheck
 | `src/store.ts` | All database access, plus the plain-text views assistants read |
 | `src/page.ts` | The web page (plain HTML, CSS and JS, no build step) |
 | `schema.sql` | Two tables: `projects` and `entries` |
+| `test/` | The automated tests |
 
 ## Design decisions
 
@@ -125,6 +135,9 @@ npm run check                    # typecheck
 Baton is single-user and built for personal use. Your secret URL is the only thing protecting your data, so if it
 leaks, rotate it with `npx wrangler secret put SECRET` and update your connectors. If you find a vulnerability,
 please open a private security advisory on GitHub instead of a public issue.
+
+Because the secret is in the URL, `wrangler.toml` turns off Cloudflare's per-request logs, which record URLs. Errors
+are still logged. If you add your own logging, a proxy or a tail Worker, keep request URLs out of it.
 
 ## License
 

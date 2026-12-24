@@ -24,7 +24,7 @@ const notFound = () => new Response("Not found", { status: 404 });
 
 async function handleApi(path: string, request: Request, store: Store): Promise<Response> {
   const url = new URL(request.url);
-  const body: any = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+  const body: any = request.method === "POST" ? ((await request.json().catch(() => null)) ?? {}) : {};
   switch (`${request.method} ${path}`) {
     case "GET projects":
       return Response.json(await store.listProjects());
@@ -36,12 +36,14 @@ async function handleApi(path: string, request: Request, store: Store): Promise<
     }
     case "GET catchup":
       return Response.json({ text: await catchUpText(store, slugify(url.searchParams.get("slug") ?? "")) });
+    case "POST project":
+      return Response.json(await store.createProject(body.project));
     case "POST brief":
       return Response.json(await store.setBrief(body.project, body.brief, "me"));
     case "POST entry":
       return Response.json(await store.addEntry(body.project, body.kind, body.text, "me"));
     case "POST done":
-      return Response.json(await store.setDone(body.id, !!body.done));
+      return Response.json(await store.setDone(body.id, body.done ?? false));
     case "POST delete":
       return Response.json(await store.deleteEntry(body.id));
     case "POST delete-project":
