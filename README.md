@@ -35,7 +35,7 @@ never save secrets.
 
 ## Deploy your own
 
-You need Node 18+ and a free Cloudflare account.
+You need Node 22.19+ and a free Cloudflare account.
 
 ```sh
 git clone https://github.com/SomebodyIsEscipT2/baton.git
@@ -102,6 +102,15 @@ npm run dev                      # http://127.0.0.1:8787/<SECRET>/
 npm run check                    # typecheck
 ```
 
+### Run the tests
+
+```sh
+npm test
+```
+
+The tests run the real Worker in Cloudflare's local runtime against a throwaway D1 database. They need no Cloudflare
+account and never touch your deployed copy or your `npm run dev` data.
+
 | File | What's in it |
 | --- | --- |
 | `src/index.ts` | Routing and the secret check (constant-time compare) |
@@ -109,6 +118,7 @@ npm run check                    # typecheck
 | `src/store.ts` | All database access, plus the plain-text views assistants read |
 | `src/page.ts` | The web page (plain HTML, CSS and JS, no build step) |
 | `schema.sql` | Two tables: `projects` and `entries` |
+| `test/` | The automated tests |
 
 ## Design decisions
 
