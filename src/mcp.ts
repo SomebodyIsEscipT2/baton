@@ -120,10 +120,14 @@ class RpcError extends Error {
   }
 }
 
+const invalidRequest = (id: unknown = null) => ({ jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid request" } });
+
 async function handleOne(store: Store, msg: Json): Promise<Json | null> {
   const isRequest = msg && typeof msg === "object" && "id" in msg && msg.id !== null;
+  // A client may send us a response. We never ask it anything, so there is nothing to do with one.
+  if (msg?.jsonrpc === "2.0" && !("method" in msg) && ("result" in msg || "error" in msg)) return null;
+  if (msg?.jsonrpc !== "2.0" || typeof msg.method !== "string") return invalidRequest(isRequest ? msg.id : null);
   try {
-    if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") throw new RpcError(-32600, "Invalid request");
     let result: Json;
     switch (msg.method) {
       case "initialize": {
@@ -144,8 +148,10 @@ async function handleOne(store: Store, msg: Json): Promise<Json | null> {
         break;
       case "tools/call": {
         const name = msg.params?.name;
+        const args = msg.params?.arguments ?? {};
+        if (typeof args !== "object" || Array.isArray(args)) throw new RpcError(-32602, "arguments must be an object");
         try {
-          result = await callTool(store, name, msg.params?.arguments ?? {});
+          result = await callTool(store, name, args);
         } catch (err) {
           // Mistakes the assistant can fix come back as a tool error it can read, not a protocol error.
           if (err instanceof UserError) result = text(err.message, true);
@@ -163,7 +169,7 @@ async function handleOne(store: Store, msg: Json): Promise<Json | null> {
     const code = err instanceof RpcError ? err.code : -32603;
     const message = err instanceof RpcError ? err.message : "Internal error";
     if (!(err instanceof RpcError)) console.error(err);
-    return { jsonrpc: "2.0", id: msg?.id ?? null, error: { code, message } };
+    return { jsonrpc: "2.0", id: msg.id, error: { code, message } };
   }
 }
 
@@ -181,9 +187,21 @@ export async function handleMcp(request: Request, store: Store): Promise<Respons
   } catch {
     return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } }, { status: 400 });
   }
+
+  // The spec asks for a 400 here. Clients on the 2026-07-28 protocol also rely on it to fall back to initialize,
+  // so the error must not use that protocol's own codes. initialize itself negotiates the version in its params.
+  const version = request.headers.get("mcp-protocol-version");
+  if (version && !SUPPORTED_VERSIONS.includes(version) && (body as Json | null)?.method !== "initialize") {
+    const message = `Unsupported protocol version. Supported: ${SUPPORTED_VERSIONS.join(", ")}`;
+    return Response.json({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }, { status: 400 });
+  }
+
   const batch = Array.isArray(body);
+  if (batch && !(body as unknown[]).length) return Response.json(invalidRequest(), { status: 400 });
   const messages = (batch ? body : [body]) as Json[];
   const replies = (await Promise.all(messages.map((m) => handleOne(store, m)))).filter(Boolean);
   if (!replies.length) return new Response(null, { status: 202 });
-  return Response.json(batch ? replies : replies[0]);
+  // Nothing usable in the message, not even an id to answer to: that is a bad request, not a reply.
+  const status = !batch && replies[0]!.id === null ? 400 : 200;
+  return Response.json(batch ? replies : replies[0], { status });
 }

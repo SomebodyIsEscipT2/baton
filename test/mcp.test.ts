@@ -105,3 +105,32 @@ it("offers no event stream and takes only POST", async () => {
   expect((await get("mcp", { method: "PUT", body: "{}" })).status).toBe(405);
   expect((await get("mcp", { method: "DELETE" })).status).toBe(204);
 });
+
+it.each(["null", "5", '"ping"', "{}", '{"method":"ping"}', "[]"])("rejects %s, which is not a JSON-RPC message", async (body) => {
+  const res = await post("mcp", body);
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({ jsonrpc: "2.0", id: null, error: { code: -32600 } });
+});
+
+it("accepts a client's response without answering it", async () => {
+  const res = await post("mcp", { jsonrpc: "2.0", id: 1, result: {} });
+  expect(res.status).toBe(202);
+  expect(await res.text()).toBe("");
+});
+
+it("rejects tool arguments that are not an object", async () => {
+  for (const args of [["courier"], "courier"]) {
+    expect((await rpc("tools/call", { name: "catch_up", arguments: args })).error?.code).toBe(-32602);
+  }
+});
+
+it("answers 400 to a protocol version it does not speak, so newer clients fall back to initialize", async () => {
+  const send = (version: string, method: string) =>
+    get("mcp", { method: "POST", headers: { "mcp-protocol-version": version }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }) });
+  const res = await send("2026-07-28", "tools/list");
+  expect(res.status).toBe(400);
+  // -32022 is the newer protocol's own code and would tell the client not to fall back.
+  expect((await res.json<any>()).error.code).toBe(-32000);
+  expect((await send("2025-06-18", "tools/list")).status).toBe(200);
+  expect((await send("2026-07-28", "initialize")).status).toBe(200);
+});

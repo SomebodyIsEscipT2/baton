@@ -6,7 +6,7 @@ project every time you switch.
 
 - **Runs in your own Cloudflare account.** One Worker and one D1 database, both on the free plan. Your memory never
   goes through anyone else's server.
-- **No runtime dependencies.** The MCP server is about 190 lines of hand-written TypeScript (`src/mcp.ts`).
+- **No runtime dependencies.** The MCP server is about 200 lines of hand-written TypeScript (`src/mcp.ts`).
 - **Comes with a page you can use.** Read, edit, tick off or delete anything at `/<secret>/`. You can also copy a
   plain-text catch-up to paste into assistants that can't connect yet (Grok, Gemini, others).
 - **Saves summaries, not chats.** Entries are one or two sentences, so loading them into every conversation stays
