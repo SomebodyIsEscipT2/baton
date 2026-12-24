@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { Store, ago, slugify } from "../src/store";
+import { Store, ago, catchUpText, overviewText, slugify } from "../src/store";
 
 const store = () => new Store(env.DB);
 const found = async (query: string, project?: string) => (await store().search(query, project)).map((e) => e.text);
@@ -51,6 +51,22 @@ describe("search", () => {
     expect(await found("🚀")).toEqual(["blue car 🚀"]);
   });
 
+  it("finds words longer than D1's 50-byte LIKE limit", async () => {
+    const url = "https://github.com/example/project/issues/123?tab=comments#latest";
+    for (const t of [url, "日本語".repeat(10)]) {
+      await store().addEntry("p", "note", `see ${t}`, "me");
+      expect(await found(t)).toEqual([`see ${t}`]);
+    }
+    expect(await found("x".repeat(3000))).toEqual([]);
+    await expect(found("x".repeat(3_000_000))).rejects.toThrow("under 4000 characters");
+  });
+
+  it("finds accented and non-Latin words whatever their case", async () => {
+    for (const t of ["École", "école", "ÉCOLE", "МОСКВА"]) await store().addEntry("p", "note", t, "me");
+    for (const q of ["école", "École", "ÉCOLE"]) expect((await found(q)).sort(), q).toEqual(["École", "ÉCOLE", "école"].sort());
+    expect(await found("москва")).toEqual(["МОСКВА"]);
+  });
+
   it("returns at most 30", async () => {
     for (let i = 0; i < 31; i++) await store().addEntry("p", "note", `n ${i}`, "me");
     expect(await found("n")).toHaveLength(30);
@@ -73,4 +89,25 @@ it("deletes one entry, or a whole project and nothing else", async () => {
   expect(await store().entries("a")).toHaveLength(1);
   await store().deleteProject("a");
   expect((await store().listProjects()).map((p) => [p.slug, p.entries])).toEqual([["b", 1]]);
+});
+
+it("catches up on open to-dos and decisions however much was saved since", async () => {
+  await store().addEntry("p", "todo", "renew passport", "me");
+  await store().addEntry("p", "decision", "use postgres", "me");
+  const add = env.DB.prepare("INSERT INTO entries (project, kind, text, created_at) VALUES ('p', 'note', 'n', ?1)");
+  await env.DB.batch(Array.from({ length: 510 }, (_, i) => add.bind(Date.now() + i)));
+  const text = await catchUpText(store(), "p");
+  expect(text).toContain("512 saved entries");
+  expect(text).toContain("renew passport");
+  expect(text).toContain("use postgres");
+  expect(text.match(/note: n/g)).toHaveLength(15);
+  // The page shows the newest 500 and must not drop open to-dos either.
+  expect((await store().entries("p", 500)).map((e) => e.text)).toContain("renew passport");
+});
+
+it("never cuts an emoji in half", async () => {
+  const p = await store().addEntry("p", "note", "x", "s".repeat(39) + "🚀");
+  expect(p.source).toBe("s".repeat(39));
+  await store().setBrief("p", "b".repeat(159) + "🚀", "me");
+  expect(await overviewText(store())).toMatch(/: b{159}$/);
 });
