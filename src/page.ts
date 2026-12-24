@@ -238,7 +238,7 @@ export const PAGE = String.raw`<!DOCTYPE html>
   document.addEventListener("keydown", function (ev) {
     if (ev.target.id === "newText" && ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) $("add").click();
   });
-  document.addEventListener("input", function (ev) { 
+  document.addEventListener("input", function (ev) {
     if (ev.target.id === "newText") state.draft = ev.target.value;
     if (ev.target.id === "briefText") state.briefDraft = ev.target.value;
   });
