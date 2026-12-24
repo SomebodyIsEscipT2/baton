@@ -136,6 +136,9 @@ Baton is single-user and built for personal use. Your secret URL is the only thi
 leaks, rotate it with `npx wrangler secret put SECRET` and update your connectors. If you find a vulnerability,
 please open a private security advisory on GitHub instead of a public issue.
 
+Because the secret is in the URL, `wrangler.toml` turns off Cloudflare's per-request logs, which record URLs. Errors
+are still logged. If you add your own logging, a proxy or a tail Worker, keep request URLs out of it.
+
 ## License
 
 [MIT](LICENSE)
