@@ -45,3 +45,7 @@ it("answers mistakes with a 400 and a message, unknown paths with 404", async ()
   expect((await get("api/entry")).status).toBe(404);
   expect((await get("other")).status).toBe(404);
 });
+
+it.each(["null", "[]", "5", "{bad"])("answers a body of %s with a 400, not a crash", async (body) => {
+  for (const path of ["entry", "brief", "done", "delete", "delete-project"]) expect((await post(`api/${path}`, body)).status, path).toBe(400);
+});

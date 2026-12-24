@@ -23,9 +23,22 @@ export interface Entry {
 
 export class UserError extends Error {}
 
+/** Callers send whatever they like. Take text (or a number), and refuse anything that would be saved as "[object Object]". */
+function asText(value: unknown, what: string): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value !== "string" && typeof value !== "number") throw new UserError(`The ${what} must be text.`);
+  return String(value);
+}
+
+function asId(value: unknown): number {
+  const id = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value;
+  if (!Number.isSafeInteger(id)) throw new UserError("Give the entry's id as a whole number, for example 12.");
+  return id as number;
+}
+
 /** "My Courier App!" -> "my-courier-app" */
-export function slugify(name: string): string {
-  const slug = String(name ?? "")
+export function slugify(name: unknown): string {
+  const slug = asText(name, "project name")
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^\w\s-]/g, "")
@@ -38,14 +51,14 @@ export function slugify(name: string): string {
 }
 
 function cleanText(text: unknown, max = 4000): string {
-  const t = String(text ?? "").trim();
+  const t = asText(text, "text").trim();
   if (!t) throw new UserError("The text is empty.");
   if (t.length > max) throw new UserError(`Keep it under ${max} characters; this was ${t.length}. Summarize it.`);
   return t;
 }
 
 function cleanSource(source: unknown): string | null {
-  const s = String(source ?? "").trim().slice(0, 40);
+  const s = asText(source, "source").trim().slice(0, 40);
   return s || null;
 }
 
@@ -86,49 +99,54 @@ export class Store {
     return results;
   }
 
-  async addEntry(project: string, kind: string, text: unknown, source: unknown): Promise<Entry> {
+  async addEntry(project: unknown, kind: unknown, text: unknown, source: unknown): Promise<Entry> {
     const slug = slugify(project);
     if (!KINDS.includes(kind as Kind)) throw new UserError(`kind must be one of: ${KINDS.join(", ")}.`);
     const body = cleanText(text);
+    const by = cleanSource(source);
     const now = Date.now();
     await this.touch(slug, now);
     const row = await this.db
       .prepare(`INSERT INTO entries (project, kind, text, source, created_at) VALUES (?1, ?2, ?3, ?4, ?5) RETURNING *`)
-      .bind(slug, kind, body, cleanSource(source), now)
+      .bind(slug, kind, body, by, now)
       .first<Entry>();
     return row!;
   }
 
-  async setBrief(project: string, brief: unknown, source: unknown): Promise<Project> {
+  async setBrief(project: unknown, brief: unknown, source: unknown): Promise<Project> {
     const slug = slugify(project);
-    const body = String(brief ?? "").trim();
+    // An empty brief clears it on purpose. A missing one is a mistake and must not erase what is there.
+    if (brief === undefined || brief === null) throw new UserError("Give the full new brief.");
+    const body = asText(brief, "brief").trim();
     if (body.length > 8000) throw new UserError("Keep the brief under 8000 characters.");
+    const by = cleanSource(source);
     const now = Date.now();
     await this.touch(slug, now);
     await this.db
       .prepare(`UPDATE projects SET brief = ?2, brief_by = ?3, updated_at = ?4 WHERE slug = ?1`)
-      .bind(slug, body, cleanSource(source), now)
+      .bind(slug, body, by, now)
       .run();
     return (await this.getProject(slug))!;
   }
 
-  async setDone(id: number, done: boolean): Promise<Entry> {
+  async setDone(id: unknown, done: unknown): Promise<Entry> {
+    if (typeof done !== "boolean") throw new UserError("done must be true or false.");
     const row = await this.db
       .prepare(`UPDATE entries SET done = ?2 WHERE id = ?1 RETURNING *`)
-      .bind(Number(id), done ? 1 : 0)
+      .bind(asId(id), done ? 1 : 0)
       .first<Entry>();
     if (!row) throw new UserError(`No entry #${id}.`);
     await this.touch(row.project, Date.now());
     return row;
   }
 
-  async deleteEntry(id: number): Promise<Entry> {
-    const row = await this.db.prepare(`DELETE FROM entries WHERE id = ?1 RETURNING *`).bind(Number(id)).first<Entry>();
+  async deleteEntry(id: unknown): Promise<Entry> {
+    const row = await this.db.prepare(`DELETE FROM entries WHERE id = ?1 RETURNING *`).bind(asId(id)).first<Entry>();
     if (!row) throw new UserError(`No entry #${id}.`);
     return row;
   }
 
-  async deleteProject(project: string): Promise<void> {
+  async deleteProject(project: unknown): Promise<void> {
     const slug = slugify(project);
     await this.db.batch([
       this.db.prepare(`DELETE FROM entries WHERE project = ?1`).bind(slug),
@@ -137,7 +155,7 @@ export class Store {
   }
 
   async search(query: unknown, project?: unknown, limit = 30): Promise<Entry[]> {
-    const words = String(query ?? "")
+    const words = asText(query, "query")
       .toLowerCase()
       .split(/\s+/)
       .filter(Boolean)
@@ -146,7 +164,7 @@ export class Store {
     const where = words.map((_, i) => `LOWER(text) LIKE ?${i + 1} ESCAPE '\\'`);
     const binds: unknown[] = words.map((w) => `%${w.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
     if (project) {
-      binds.push(slugify(String(project)));
+      binds.push(slugify(project));
       where.push(`project = ?${binds.length}`);
     }
     binds.push(limit);

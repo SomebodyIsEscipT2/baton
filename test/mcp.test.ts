@@ -134,3 +134,36 @@ it("answers 400 to a protocol version it does not speak, so newer clients fall b
   expect((await send("2025-06-18", "tools/list")).status).toBe(200);
   expect((await send("2026-07-28", "initialize")).status).toBe(200);
 });
+
+it("update_brief without a brief is an error and keeps the old one", async () => {
+  await tool("update_brief", { project: "courier", brief: "Precious", source: "Claude" });
+  for (const brief of [undefined, null, { text: "x" }, ["x"]]) {
+    expect((await tool("update_brief", { project: "courier", brief, source: "Claude" })).isError).toBe(true);
+  }
+  expect((await tool("catch_up", { project: "courier" })).text).toContain("Precious");
+});
+
+it.each([
+  ["save_update", { project: "p", kind: "note", text: { a: 1 }, source: "Claude" }],
+  ["save_update", { project: ["p"], kind: "note", text: "x", source: "Claude" }],
+  ["save_update", { project: "p", kind: "note", text: "x", source: {} }],
+  ["search_memory", { query: ["ship"] }],
+  ["catch_up", { project: { name: "p" } }],
+  ["mark_done", { id: true }],
+  ["mark_done", { id: [1] }],
+  ["mark_done", { id: "abc" }],
+  ["mark_done", { id: 1.5 }],
+  ["mark_done", {}],
+  ["mark_done", { id: 1, done: "false" }],
+])("%s refuses values of the wrong type: %j", async (name, args) => {
+  await save("p", "ship", "todo");
+  expect((await tool(name, args)).isError).toBe(true);
+  expect((await tool("catch_up", { project: "p" })).text).toContain("1 saved entries");
+  expect((await tool("catch_up", { project: "p" })).text).toContain("#1 [ ] todo: ship");
+});
+
+it("still accepts numbers sent as strings, and names sent as numbers", async () => {
+  await save(2026 as any, "ship", "todo");
+  expect((await tool("mark_done", { id: "1" })).text).toContain("#1 [x] todo: ship");
+  expect((await tool("catch_up", { project: 2026 })).text).toContain("# 2026");
+});

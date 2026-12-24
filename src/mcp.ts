@@ -106,7 +106,7 @@ async function callTool(store: Store, name: string, a: Json) {
       return text(hits.length ? hits.map((e) => `[${e.project}] ${formatEntry(e)}`).join("\n") : "Nothing found.");
     }
     case "mark_done": {
-      const e = await store.setDone(a.id, a.done !== false);
+      const e = await store.setDone(a.id, a.done ?? true);
       return text(`Updated: ${formatEntry(e)}`);
     }
     default:
